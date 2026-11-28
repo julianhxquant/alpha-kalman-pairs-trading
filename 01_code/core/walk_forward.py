@@ -1,10 +1,11 @@
 """Walk-forward choice of how often the filtered hedge is refreshed.
 
-Each candidate is a causal book: the Kalman state still runs every day, but
-the traded hedge is the filtered state at the last refresh and is held for
-``h`` bars. The walk-forward does not search on the test block. At the close
-before a block it scores each horizon on a trailing window and then follows
-that horizon until the next decision.
+Each candidate re-estimates alpha and beta on a trailing window of fixed
+length and then holds that hedge for ``h`` bars. The window ends at the
+refresh date. Once ``train_window`` bars exist, older prices drop out and
+the training length does not grow. The walk-forward does not search on the
+test block. At the close before a block it scores each horizon on a trailing
+window and then follows that horizon until the next decision.
 """
 
 from __future__ import annotations
@@ -16,7 +17,6 @@ import pandas as pd
 
 from core.backtester import BacktestResult, run_backtest
 from core.data_loader import PriceDataset, ProjectConfig
-from core.kalman_filter import KalmanResult
 from core.metrics import compute_metrics
 from core.signal_generator import generate_signals
 
@@ -105,6 +105,113 @@ def hold_filtered_state(
         held[cursor:nxt] = series[cursor]
         cursor = nxt
     return held
+
+
+def rolling_kalman_endpoint(
+    log_y: np.ndarray,
+    log_x: np.ndarray,
+    train_window: int,
+    delta: float,
+    obs_noise_var: float,
+    initial_state_covariance: float,
+    initial_alpha: float,
+    initial_beta: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Fit the hedge at each date on the last ``train_window`` bars only.
+
+    The state stored at ``t`` is the filtered endpoint of a Kalman run on
+    ``[t - train_window + 1, t]``. Dates before a full window are zero.
+    A price older than the window does not enter the fit, and no price
+    after ``t`` does either.
+
+    Parameters
+    ----------
+    log_y, log_x : np.ndarray
+        Aligned log prices. Shape ``(n,)``.
+    train_window : int
+        Fixed training length, in bars.
+    delta, obs_noise_var, initial_state_covariance : float
+        Kalman inputs. The same prior is used at the start of every window.
+    initial_alpha, initial_beta : float
+        Prior mean at the start of every window.
+
+    Returns
+    -------
+    tuple[np.ndarray, np.ndarray]
+        Endpoint intercept and slope. Shape ``(n,)`` each.
+    """
+    y = np.asarray(log_y, dtype=np.float64)
+    x = np.asarray(log_x, dtype=np.float64)
+    if y.ndim != 1 or x.shape != y.shape:
+        raise ValueError("log_y and log_x must be one-dimensional and aligned.")
+    if train_window < 2:
+        raise ValueError("train_window must be at least 2.")
+    n_obs = y.shape[0]
+    alpha = np.zeros(n_obs, dtype=np.float64)
+    beta = np.zeros(n_obs, dtype=np.float64)
+    first = train_window - 1
+    if first >= n_obs:
+        return alpha, beta
+    for t in range(first, n_obs):
+        start = t - train_window + 1
+        alpha[t], beta[t] = _kalman_endpoint(
+            y[start : t + 1],
+            x[start : t + 1],
+            delta,
+            obs_noise_var,
+            initial_state_covariance,
+            initial_alpha,
+            initial_beta,
+        )
+    return alpha, beta
+
+
+def _kalman_endpoint(
+    y: np.ndarray,
+    x: np.ndarray,
+    delta: float,
+    obs_noise_var: float,
+    initial_state_covariance: float,
+    initial_alpha: float,
+    initial_beta: float,
+) -> tuple[float, float]:
+    """Filtered intercept and slope at the end of one window.
+
+    Same predict-update as :func:`core.kalman_filter.kalman_filter`, without
+    storing the path. Used so a rolling window of fixed length stays cheap.
+    """
+    q = delta / (1.0 - delta)
+    th0 = float(initial_alpha)
+    th1 = float(initial_beta)
+    p00 = float(initial_state_covariance)
+    p11 = float(initial_state_covariance)
+    p01 = 0.0
+    ve = float(obs_noise_var)
+    for i in range(y.shape[0]):
+        s00 = p00 + q
+        s11 = p11 + q
+        s01 = p01
+        xi = float(x[i])
+        err = float(y[i]) - th0 - xi * th1
+        var = s00 + 2.0 * xi * s01 + xi * xi * s11 + ve
+        g0 = (s00 + xi * s01) / var
+        g1 = (s01 + xi * s11) / var
+        th0 += g0 * err
+        th1 += g1 * err
+        a = 1.0 - g0
+        b = -g0 * xi
+        c = -g1
+        d = 1.0 - g1 * xi
+        m00 = a * s00 + b * s01
+        m01 = a * s01 + b * s11
+        m10 = c * s00 + d * s01
+        m11 = c * s01 + d * s11
+        n01 = m00 * c + m01 * d
+        n10 = m10 * a + m11 * b
+        p00 = m00 * a + m01 * b + ve * g0 * g0
+        p11 = m10 * c + m11 * d + ve * g1 * g1
+        p01 = 0.5 * (n01 + n10) + ve * g0 * g1
+    return th0, th1
 
 
 def residual_zscore(
@@ -230,18 +337,15 @@ def choose_horizons(
 def run_walk_forward(
     dataset: PriceDataset,
     config: ProjectConfig,
-    kalman: KalmanResult,
 ) -> WalkForwardResult:
     """Build the refresh grid and the walk-forward book.
 
     Parameters
     ----------
     dataset : PriceDataset
-        Aligned prices. The Kalman path must match this panel.
+        Aligned prices.
     config : ProjectConfig
-        Costs, thresholds, and the walk-forward grid.
-    kalman : KalmanResult
-        Causal filter already run on ``dataset``.
+        Costs, thresholds, the refresh grid, and the fixed training length.
 
     Returns
     -------
@@ -255,8 +359,16 @@ def run_walk_forward(
     prices_y = dataset.prices[y_name].to_numpy(dtype=np.float64)
     prices_x = dataset.prices[x_name].to_numpy(dtype=np.float64)
     dates = dataset.prices.index
-    if kalman.beta.shape[0] != log_y.shape[0]:
-        raise ValueError("Kalman path and price panel have different lengths.")
+    endpoint_alpha, endpoint_beta = rolling_kalman_endpoint(
+        log_y,
+        log_x,
+        train_window=config.train_window,
+        delta=config.delta,
+        obs_noise_var=config.obs_noise_var,
+        initial_state_covariance=config.initial_state_covariance,
+        initial_alpha=config.initial_alpha,
+        initial_beta=config.initial_beta,
+    )
 
     books: dict[int, FrozenBook] = {}
     for horizon in config.refit_every_days:
@@ -267,8 +379,8 @@ def run_walk_forward(
             prices_y,
             prices_x,
             dates,
-            kalman.alpha,
-            kalman.beta,
+            endpoint_alpha,
+            endpoint_beta,
             config,
         )
     net = {horizon: book.backtest.net_returns for horizon, book in books.items()}
@@ -329,7 +441,7 @@ def _frozen_book(
     beta: np.ndarray,
     config: ProjectConfig,
 ) -> FrozenBook:
-    """Hold the filtered hedge for ``horizon`` bars and trade its residual."""
+    """Hold a rolling-window hedge for ``horizon`` bars and trade its residual."""
     held_alpha = hold_filtered_state(alpha, horizon, config.min_history)
     held_beta = hold_filtered_state(beta, horizon, config.min_history)
     zscore = residual_zscore(

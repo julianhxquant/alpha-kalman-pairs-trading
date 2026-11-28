@@ -64,6 +64,9 @@ walk_forward:
   refit_every_days: [1, 5, 10, 21, 42, 63, 126, 252]
   # Bars required before the first held hedge is allowed to trade.
   min_history: 252
+  # Each refresh estimates alpha and beta on this many trailing bars only.
+  # Once the sample is this long, the window slides and does not grow.
+  train_window: 252
   # Trailing window for the standard deviation of the held-hedge residual.
   z_lookback: 63
   # How often the walk-forward re-selects the refresh horizon.
@@ -72,3 +75,23 @@ walk_forward:
   selection_lookback: 252
   # Horizons with fewer in-market days than this are not eligible.
   min_active_days: 5
+
+screen:
+  # Liquid US energy names with a continuous listing over the study window.
+  # Acquired names (PXD, MRO, HES) are left out.
+  tickers:
+    - XOM
+    - CVX
+    - COP
+    - EOG
+    - OXY
+    - DVN
+    - FANG
+    - SLB
+    - HAL
+    - BKR
+    - MPC
+    - VLO
+    - PSX
+    - WMB
+    - KMI

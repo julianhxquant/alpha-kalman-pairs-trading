@@ -12,15 +12,15 @@ CODE_DIR = Path(__file__).resolve().parents[1]
 if str(CODE_DIR) not in sys.path:
     sys.path.insert(0, str(CODE_DIR))
 
-from core.data_loader import load_config  # noqa: E402
+from core.data_loader import PriceDataset, load_config  # noqa: E402
 from core.kalman_filter import kalman_filter  # noqa: E402
 from core.walk_forward import (  # noqa: E402
     choose_horizons,
     hold_filtered_state,
     residual_zscore,
+    rolling_kalman_endpoint,
     run_walk_forward,
 )
-from core.data_loader import PriceDataset  # noqa: E402
 
 
 def test_held_hedge_is_constant_between_refreshes() -> None:
@@ -97,9 +97,60 @@ def test_horizon_choice_ignores_future_returns() -> None:
     assert chosen[origin] == 1
 
 
+def test_rolling_hedge_drops_prices_older_than_the_window() -> None:
+    """A bar just outside the training window does not move the endpoint."""
+    rng = np.random.default_rng(3)
+    n_obs = 50
+    window = 15
+    x = np.cumsum(rng.normal(0.0, 0.01, n_obs)) + 4.0
+    y = 0.2 + 0.6 * x + rng.normal(0.0, 0.01, n_obs)
+    kwargs = dict(
+        train_window=window,
+        delta=1e-4,
+        obs_noise_var=1e-4,
+        initial_state_covariance=1.0,
+        initial_alpha=0.0,
+        initial_beta=0.0,
+    )
+    _, beta = rolling_kalman_endpoint(y, x, **kwargs)
+    t = 40
+    start = t - window + 1
+    y_old = y.copy()
+    y_old[:start] += 3.0
+    _, beta_old = rolling_kalman_endpoint(y_old, x, **kwargs)
+    np.testing.assert_allclose(beta_old[t], beta[t])
+    y_inside = y.copy()
+    y_inside[start] += 3.0
+    _, beta_inside = rolling_kalman_endpoint(y_inside, x, **kwargs)
+    assert abs(beta_inside[t] - beta[t]) > 1e-6
+    direct = kalman_filter(
+        y[start : t + 1],
+        x[start : t + 1],
+        delta=1e-4,
+        obs_noise_var=1e-4,
+        initial_state_covariance=1.0,
+        initial_alpha=0.0,
+        initial_beta=0.0,
+    )
+    np.testing.assert_allclose(beta[t], direct.beta[-1])
+    assert direct.beta.shape[0] == window
+
+
 def test_walk_forward_on_config_does_not_read_the_future() -> None:
     """Mutating prices after the first decision leaves the chosen horizon there."""
     config = load_config()
+    config = config.__class__(
+        **{
+            **config.__dict__,
+            "refit_every_days": (1, 5),
+            "min_history": 40,
+            "train_window": 30,
+            "z_lookback": 10,
+            "selection_block": 8,
+            "selection_lookback": 20,
+            "min_active_days": 3,
+        }
+    )
     rng = np.random.default_rng(8)
     n_obs = config.min_history + config.selection_lookback + config.selection_block + 5
     x = np.cumsum(rng.normal(0.0, 0.01, n_obs)) + 4.0
@@ -115,19 +166,7 @@ def test_walk_forward_on_config_does_not_read_the_future() -> None:
         in_sample_log_prices=logs.iloc[: config.min_history],
         out_of_sample_log_prices=logs.iloc[config.min_history :],
     )
-    from core.kalman_filter import kalman_filter as filt
-
-    # The config tickers are XOM and BZ=F, which match the columns above.
-    kalman = filt(
-        logs["XOM"].to_numpy(),
-        logs["BZ=F"].to_numpy(),
-        config.delta,
-        config.obs_noise_var,
-        config.initial_state_covariance,
-        config.initial_alpha,
-        config.initial_beta,
-    )
-    base = run_walk_forward(dataset, config, kalman)
+    base = run_walk_forward(dataset, config)
     cut = base.decision_index
     shocked = prices.copy()
     shocked.iloc[cut + 1 :] *= 1.5
@@ -140,16 +179,7 @@ def test_walk_forward_on_config_does_not_read_the_future() -> None:
         in_sample_log_prices=shocked_logs.iloc[: config.min_history],
         out_of_sample_log_prices=shocked_logs.iloc[config.min_history :],
     )
-    shocked_kalman = filt(
-        shocked_logs["XOM"].to_numpy(),
-        shocked_logs["BZ=F"].to_numpy(),
-        config.delta,
-        config.obs_noise_var,
-        config.initial_state_covariance,
-        config.initial_alpha,
-        config.initial_beta,
-    )
-    bumped = run_walk_forward(shocked_set, config, shocked_kalman)
+    bumped = run_walk_forward(shocked_set, config)
     np.testing.assert_array_equal(
         base.chosen_horizon[: cut + 1],
         bumped.chosen_horizon[: cut + 1],

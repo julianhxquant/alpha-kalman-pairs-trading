@@ -150,7 +150,7 @@ def _comparison_figure(
         ("In sample", dates <= pd.Timestamp(in_sample_end)),
         ("Out of sample", dates >= pd.Timestamp(out_of_sample_start)),
     )
-    fig, axes = plt.subplots(1, 2, figsize=(10.6, 4.4), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(10.6, 4.6), sharey=True)
     for ax, (title, mask) in zip(axes, windows):
         ax.plot(dates[mask], _wealth(daily_net[mask]), color=NAVY, lw=1.3, label="Daily Kalman")
         ax.plot(
@@ -163,9 +163,10 @@ def _comparison_figure(
         ax.axhline(1.0, color="#9AA0A6", lw=0.6)
         ax.set_title(title)
         ax.set_xlabel("Date")
-        _finish(ax)
+        _finish(ax, layout=False)
     axes[0].set_ylabel("Net wealth")
-    fig.suptitle("Daily Kalman and walk-forward", y=1.02)
+    fig.suptitle("Daily Kalman and walk-forward")
+    fig.tight_layout(rect=(0, 0, 1, 0.92))
     return fig
 
 
@@ -252,7 +253,7 @@ def _pnl_figure(
         ("In sample", dates <= pd.Timestamp(in_sample_end)),
         ("Out of sample", dates >= pd.Timestamp(out_of_sample_start)),
     )
-    fig, axes = plt.subplots(1, 2, figsize=(10.6, 4.4), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(10.6, 4.6), sharey=True)
     for ax, (title, mask) in zip(axes, windows):
         if not np.any(mask):
             raise ValueError(f"{title} contains no bars.")
@@ -269,9 +270,10 @@ def _pnl_figure(
             ax.set_ylim(0.95, 1.05)
         ax.set_title(title)
         ax.set_xlabel("Date")
-        _finish(ax)
+        _finish(ax, layout=False)
     axes[0].set_ylabel("Wealth")
-    fig.suptitle(f"{pair} growth of $1", y=1.02)
+    fig.suptitle(f"{pair} growth of $1")
+    fig.tight_layout(rect=(0, 0, 1, 0.92))
     return fig
 
 
@@ -288,18 +290,19 @@ def _shade(ax: plt.Axes, dates: pd.DatetimeIndex, out_of_sample_start: str) -> N
     ax.axvspan(start, dates[-1], color=SHADE, alpha=0.85, zorder=0, label="Out of sample")
 
 
-def _finish(ax: plt.Axes, loc: str = "best") -> None:
-    """Year ticks, legend, and a tight layout."""
+def _finish(ax: plt.Axes, loc: str = "best", layout: bool = True) -> None:
+    """Year ticks and a legend. Layout is optional so a figure title can be set first."""
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
     ax.xaxis.set_major_locator(mdates.YearLocator())
     ax.legend(frameon=False, ncol=2, loc=loc)
-    ax.figure.tight_layout()
+    if layout:
+        ax.figure.tight_layout()
 
 
 def _save(fig: plt.Figure, stem: Path) -> None:
     """Write PDF and 300 dpi PNG, then close the figure."""
-    fig.savefig(stem.with_suffix(".pdf"))
-    fig.savefig(stem.with_suffix(".png"), dpi=300)
+    fig.savefig(stem.with_suffix(".pdf"), bbox_inches="tight", pad_inches=0.12)
+    fig.savefig(stem.with_suffix(".png"), dpi=300, bbox_inches="tight", pad_inches=0.12)
     plt.close(fig)
 
 

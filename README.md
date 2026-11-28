@@ -30,7 +30,11 @@ From the repository root:
 python -m pip install -r requirements.txt
 python 01_code/main.py
 python -m pytest 01_code/tests -q
+python 01_code/scripts/03_screen_energy_pairs.py
 ```
+
+The last command screens every pair among the energy names in
+`screen.tickers`. It does not replace the XOM--Brent study.
 
 `01_code/main.py` writes `00_data/`, `02_output/tables/`, and
 `02_output/figures/`. The note in `04_guide/research_note.tex` includes those

@@ -44,6 +44,7 @@ class ProjectConfig:
     significance: float
     refit_every_days: tuple[int, ...]
     min_history: int
+    train_window: int
     z_lookback: int
     selection_block: int
     selection_lookback: int
@@ -146,6 +147,7 @@ def load_config(path: Path | None = None) -> ProjectConfig:
         significance=_as_float(coint, "significance"),
         refit_every_days=_as_int_tuple(walk, "refit_every_days"),
         min_history=_as_int(walk, "min_history"),
+        train_window=_as_int(walk, "train_window"),
         z_lookback=_as_int(walk, "z_lookback"),
         selection_block=_as_int(walk, "selection_block"),
         selection_lookback=_as_int(walk, "selection_lookback"),
@@ -396,8 +398,13 @@ def _validate(config: ProjectConfig) -> None:
         raise ValueError("refit_every_days must be unique positive integers.")
     if config.z_lookback < 2:
         raise ValueError("z_lookback must be at least 2.")
-    if config.min_history < config.z_lookback:
-        raise ValueError("min_history must be at least z_lookback.")
+    if config.train_window < config.z_lookback:
+        raise ValueError("train_window must be at least z_lookback.")
+    if config.min_history < config.train_window:
+        raise ValueError(
+            "min_history must be at least train_window, so the first hedge "
+            "is fit on a full window of that length."
+        )
     if config.selection_block < 1 or config.selection_lookback < 2:
         raise ValueError("selection_block and selection_lookback are too small.")
     if config.min_active_days < 1:

@@ -47,14 +47,28 @@ at one dollar. The hedge state is not restarted between the panels. Cointegratio
 in-sample window only. The out-of-sample window continues the same recursion;
 it does not refit a static hedge on out-of-sample prices.
 
-The walk-forward is a second book, kept next to the daily Kalman. It holds
-the filtered hedge for a fixed number of bars and re-selects that number at
-the start of each block from the trailing net Sharpe of the candidates in
-`config.yaml`. The score for a block ends the day before the block starts.
+The walk-forward is a second book, kept next to the daily Kalman. At each
+refresh it re-estimates the hedge on the last `train_window` bars only, then
+holds that hedge for a fixed number of bars. The window slides and does not
+grow. It re-selects the holding period at the start of each block from the
+trailing net Sharpe of the candidates in `config.yaml`. The score for a
+block ends the day before the block starts.
 `02_output/tables/walk_forward_grid.csv` is the full grid. The in-sample
 winner is marked there. The stitched path is the one that simulates a live
 choice, and it is plotted against the daily Kalman in
 `02_output/figures/walk_forward_pnl`.
+
+```bash
+python 01_code/scripts/03_screen_energy_pairs.py
+```
+
+That script screens every unordered pair among the names in `screen.tickers`.
+Both orientations are estimated. The direction kept for a pair is the one
+with the higher in-sample net Sharpe of the one-day refresh on the last
+`train_window` bars. Out-of-sample wealth is reported and is not used to
+choose the direction. The table is `02_output/tables/energy_pair_screen.csv`.
+A row is marked `passes_both` when net wealth finishes above 1 in both
+windows and each window has at least 20 days in the market.
 
 `01_code/tests/test_kalman_and_bias.py` checks three facts:
 

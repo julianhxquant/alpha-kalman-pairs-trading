@@ -76,7 +76,7 @@ def main() -> None:
     exporter.export_cointegration_tables(report, tables)
     exporter.export_performance_table(performance, tables)
     _write_daily(dataset.prices, dataset.log_prices, fit, tables / "backtest_daily.csv")
-    walk = run_walk_forward(dataset, config, fit.kalman)
+    walk = run_walk_forward(dataset, config)
     grid = _walk_forward_grid(walk, dataset.prices.index, config)
     exporter.export_walk_forward_grid(grid, tables)
     _write_walk_forward(walk, tables / "walk_forward_daily.csv")

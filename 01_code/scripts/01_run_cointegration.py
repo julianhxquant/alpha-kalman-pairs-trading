@@ -164,6 +164,7 @@ def export_parameter_table(config: ProjectConfig, output_dir: Path) -> None:
         ("significance", f"{config.significance:.2f}"),
         ("refit_every_days", ",".join(str(item) for item in config.refit_every_days)),
         ("min_history", str(config.min_history)),
+        ("train_window", str(config.train_window)),
         ("z_lookback", str(config.z_lookback)),
         ("selection_block", str(config.selection_block)),
         ("selection_lookback", str(config.selection_lookback)),

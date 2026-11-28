@@ -25,6 +25,7 @@ johansen_k_ar_diff,1
 significance,0.05
 refit_every_days,"1,5,10,21,42,63,126,252"
 min_history,252
+train_window,252
 z_lookback,63
 selection_block,63
 selection_lookback,252

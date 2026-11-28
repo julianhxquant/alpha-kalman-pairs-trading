@@ -4,6 +4,7 @@
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{graphicx}
+\usepackage{placeins}
 \usepackage{natbib}
 \usepackage[hidelinks]{hyperref}
 
@@ -477,38 +478,38 @@ does trade.
 \section{Walk-forward refresh}
 \label{sec:walk}
 
-The book above updates the Kalman hedge every day and judges it with one
-in-sample cut. This section keeps that book and adds a second one. The
-filtered state is still causal, but the traded hedge is the filtered
-\((\alpha, \beta)\) at the last refresh and is then held for \(h\) bars.
+The book above updates the Kalman hedge every day from the start of the sample,
+so that state never drops an old price. This section keeps that book and adds
+a second one. At each refresh the intercept and slope are re-estimated on
+the last 252 trading days only. Once that length is reached the window
+slides: a price older than 252 days does not enter the fit, and the training
+length does not grow. The estimated hedge is then held for \(h\) bars.
 The signal is the residual of that held hedge, divided by its trailing
 63-day standard deviation, with the same entry, exit, and stop. The grid is
 \(h \in \{1, 5, 10, 21, 42, 63, 126, 252\}\).
 
 Table~\ref{tab:grid} scores each fixed \(h\) on the net book. The in-sample
-Sharpe is highest at \(h = 1\): net wealth \(1.368\), Sharpe \(0.78\).
+Sharpe is highest at \(h = 1\): net wealth \(1.351\), Sharpe \(0.78\).
 That same fixed rule, not re-chosen out of sample, finishes at net wealth
-\(1.093\), Sharpe \(0.48\). Holding the hedge for 126 or 252 bars looks
-acceptable in sample and fails out of sample. Refreshing every 10 bars is
-the worst out-of-sample Sharpe on the grid, \(-0.64\).
+\(1.124\), Sharpe \(0.60\). Refreshing every 10 or 126 days is where the
+out-of-sample Sharpe goes negative, \(-0.37\) and \(-0.36\).
 
 This \(h = 1\) book is not the daily Kalman book of Section~\ref{sec:results}.
-The daily Kalman trades \(z_t = e_t / \sqrt{Q_t}\). The grid trades the
-residual of the held filtered hedge against a trailing standard deviation.
-The two can, and here do, disagree out of sample: the daily Kalman net book
-finishes at \(0.929\), while the every-day held hedge finishes at \(1.093\).
+The daily Kalman trades \(z_t = e_t / \sqrt{Q_t}\) and keeps every past price
+in the state. The grid trades the residual of a hedge fit on a 252-day
+window. The two disagree out of sample: the daily Kalman net book finishes
+at \(0.929\), while the every-day capped hedge finishes at \(1.124\).
 
 The walk-forward does not lock the in-sample winner. Every 63 trading days
 it scores the grid on the previous 252 net returns and follows the winner
-for the next block. The first decision is 3~January~2020. Of the days after
-that decision, 819 use a one-day refresh, 267 use 63 days, and 189 each use
-21, 42, and 252 days. Horizons of 10 and 126 days are never selected.
-Figure~\ref{fig:wf} restarts each sample at one dollar. The stitched net
-book ends in sample at \(1.041\) (Sharpe \(0.18\)) and out of sample at
-\(1.018\) (Sharpe \(0.12\)).
-Re-selecting the horizon gives back part of the gain that the locked
-one-day rule keeps out of sample. It does not repeat the daily Kalman's
-out-of-sample loss.
+for the next block. The first decision is 3~January~2020. After that, 630
+days use a one-day refresh and 315 use 63 days. Every horizon in the grid
+is selected at least once. Figure~\ref{fig:wf} restarts each sample at one
+dollar. The stitched net book ends in sample at \(0.952\) (Sharpe \(-0.19\))
+and out of sample at \(1.021\) (Sharpe \(0.12\)).
+Re-selecting the horizon gives back the in-sample gain of the locked
+one-day rule, and it keeps a small out-of-sample gain. It does not repeat
+the daily Kalman's out-of-sample loss.
 
 \begin{table}[ht]
 \centering
@@ -537,6 +538,68 @@ from trailing performance and is not refit on the panel itself.}
 \label{fig:wf}
 \end{figure}
 
+\FloatBarrier
+\section{Energy-pair screen}
+\label{sec:screen}
+
+The XOM--Brent book is one specification.
+The same one-day rolling hedge was also run on every unordered pair among
+fifteen liquid US energy names that stay listed through the out-of-sample
+end: XOM, CVX, COP, EOG, OXY, DVN, FANG, SLB, HAL, BKR, MPC, VLO, PSX, WMB,
+and KMI.
+Acquired names are left out.
+That is 105 pairs.
+Both orientations are estimated, and the orientation kept for a pair is the
+one with the higher in-sample net Sharpe.
+Out-of-sample wealth is not used to choose the direction.
+
+Each ordered pair uses the same costs, entry, exit, and stop as the main
+study.
+The observation variance is the in-sample residual-innovation variance, and
+\(\delta\) is the in-sample value that puts the Kalman \(z\)-score nearest
+to unit scale.
+The book in Table~\ref{tab:screen} refreshes \(\alpha_t\) and \(\beta_t\)
+every day on the last 252 bars only, then trades the trailing residual
+\(z\)-score.
+It is the one-day horizon from Section~\ref{sec:walk}, not the stitched
+walk-forward and not the full-history daily Kalman.
+
+Of the 105 pairs, 63 finish the in-sample window above a net wealth of 1.
+Twenty of those also finish the out-of-sample window above 1, with at least
+20 days in the market in each window.
+The strongest in-sample pairs do not carry.
+XOM on COP compounds to \(1.28\) in sample and to \(0.96\) out of sample.
+EOG on COP goes from \(1.30\) to \(0.95\).
+CVX on VLO goes from \(1.36\) to \(0.88\).
+The best in-sample pair that still makes money out of sample is DVN on COP:
+in-sample net wealth \(1.29\) (Sharpe \(0.77\), 129 days in the market) and
+out-of-sample net wealth \(1.10\) (Sharpe \(0.69\), 147 days).
+Figure~\ref{fig:energy} is that book, with each sample restarted at one dollar.
+Several of the other twenty clear both windows by a thin margin.
+One hundred and five comparisons will produce some of those passes by chance.
+The screen does not replace the XOM--Brent result, and it is not a reason
+to retune that book's \(V_e\) or entry.
+
+\begin{table}[ht]
+\centering
+\caption{Energy pairs whose rolling 252-day hedge finishes with net wealth
+above 1 in both windows.
+The direction is the in-sample Sharpe winner.
+Pairs are ordered by that in-sample Sharpe.}
+\label{tab:screen}
+\resizebox{\textwidth}{!}{\input{../02_output/tables/energy_pair_screen.tex}}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{../02_output/figures/energy_best_pnl.pdf}
+\caption{Growth of one dollar for DVN on COP.
+This is the in-sample leader among the energy pairs that also finish above 1
+out of sample. Each panel compounds only that sample, gross and net of costs.}
+\label{fig:energy}
+\end{figure}
+
+\FloatBarrier
 \section{Conclusion}
 
 The XOM and Brent log prices look like integrated series.
@@ -553,13 +616,17 @@ Out of sample both finish at \(0.93\).
 The out-of-sample statement for this specification is a book that stays
 flat and then gives back the comparison in a single episode. It does not
 repeat the in-sample gain.
-Holding that same filtered hedge for a fixed number of bars, and letting a
-walk-forward pick the number from trailing net Sharpe, is a different book.
+Holding that same filtered hedge on a rolling 252-day window, and letting a
+walk-forward pick how long to keep it, is a different book.
 Its out-of-sample net wealth finishes at \(1.02\), and the in-sample winner
-on that grid is a one-day refresh, whose own out-of-sample net wealth
-finishes at \(1.09\).
+on that grid is still a one-day refresh, whose own out-of-sample net wealth
+finishes at \(1.12\).
 Neither result is a reason to retune \(V_e\) or the entry level.
+A screen of the same rolling hedge on 105 energy pairs leaves 20 with net
+wealth above 1 in both windows.
+The in-sample leader of that subset is DVN against COP.
 
+\FloatBarrier
 \bibliographystyle{plainnat}
 \bibliography{references}
 

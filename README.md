@@ -18,7 +18,7 @@ This is research code. It is not a trading system and it is not a recommendation
 04_guide/       usage guide, LaTeX note, bibliography
 ```
 
-Parameters live in `01_code/config.yaml`. The default pair is EWA against EWC,
+Parameters live in `01_code/config.yaml`. The default pair is XOM against Brent (`BZ=F`),
 with an in-sample window from 2018-01-01 through 2022-12-31 and an
 out-of-sample window from 2023-01-01 through 2026-10-31.
 

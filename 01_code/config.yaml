@@ -2,9 +2,9 @@
 # Scripts read this file; none of these values are hardcoded in Python.
 
 pair:
-  # iShares MSCI Australia / iShares MSCI Canada. Liquid, dividend-adjusted ETFs.
-  y: EWA
-  x: EWC
+  # Exxon Mobil against Brent crude. Brent is the Yahoo front futures series.
+  y: XOM
+  x: "BZ=F"
 
 sample:
   in_sample:
@@ -16,9 +16,16 @@ sample:
 
 kalman:
   # State-noise scale. Q = (delta / (1 - delta)) * I_2.
-  delta: 1.0e-4
+  # On log prices a larger delta lets the hedge-ratio shock dominate Q_t
+  # and compresses z. 3e-6 is the in-sample value that brings the standard
+  # deviation of z, after a 20-bar burn-in, to about 1 for XOM on Brent.
+  # It is not chosen from out-of-sample wealth.
+  delta: 3.0e-6
   # Observation-noise variance V_e of the log-price measurement.
-  obs_noise_var: 1.0e-3
+  # In-sample variance of the Engle-Granger residual innovation of XOM on
+  # Brent log prices, 2018-2022, which is 4.844e-4. Rounded here and then
+  # held fixed. It is not re-estimated out of sample.
+  obs_noise_var: 4.84e-4
   # Diffuse prior covariance, P_0 = initial_state_covariance * I_2.
   initial_state_covariance: 1.0
   initial_alpha: 0.0
@@ -50,3 +57,18 @@ cointegration:
   johansen_k_ar_diff: 1
   # Used for ADF decisions and for the Johansen 10/5/1 percent columns.
   significance: 0.05
+
+walk_forward:
+  # Trading days between refreshes of the held hedge. 1 keeps the filtered
+  # beta from the previous close. The walk-forward picks among these.
+  refit_every_days: [1, 5, 10, 21, 42, 63, 126, 252]
+  # Bars required before the first held hedge is allowed to trade.
+  min_history: 252
+  # Trailing window for the standard deviation of the held-hedge residual.
+  z_lookback: 63
+  # How often the walk-forward re-selects the refresh horizon.
+  selection_block: 63
+  # Past bars used to score each horizon. The score ends the day before the block.
+  selection_lookback: 252
+  # Horizons with fewer in-market days than this are not eligible.
+  min_active_days: 5

@@ -40,9 +40,21 @@ refits the strategy and writes only the figures.
 
 The signal dated \(t\) is a function of prices up to the close of \(t\). The
 weights that earn the simple return from \(t-1\) to \(t\) use the signal and
-the filtered hedge from \(t-1\). Cointegration statistics are computed on the
+the filtered hedge from \(t-1\).
+The cumulative-wealth figure compounds those weighted returns separately in
+the in-sample window and in the out-of-sample window. Each panel starts again
+at one dollar. The hedge state is not restarted between the panels. Cointegration statistics are computed on the
 in-sample window only. The out-of-sample window continues the same recursion;
 it does not refit a static hedge on out-of-sample prices.
+
+The walk-forward is a second book, kept next to the daily Kalman. It holds
+the filtered hedge for a fixed number of bars and re-selects that number at
+the start of each block from the trailing net Sharpe of the candidates in
+`config.yaml`. The score for a block ends the day before the block starts.
+`02_output/tables/walk_forward_grid.csv` is the full grid. The in-sample
+winner is marked there. The stitched path is the one that simulates a live
+choice, and it is plotted against the daily Kalman in
+`02_output/figures/walk_forward_pnl`.
 
 `01_code/tests/test_kalman_and_bias.py` checks three facts:
 

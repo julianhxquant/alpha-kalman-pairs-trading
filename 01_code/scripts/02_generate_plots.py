@@ -41,6 +41,7 @@ def export_figures(
     entry_z: float,
     exit_z: float,
     stop_loss_z: float,
+    in_sample_end: str,
     out_of_sample_start: str,
     y_ticker: str,
     x_ticker: str,
@@ -58,8 +59,13 @@ def export_figures(
         Simple daily returns. Wealth is the cumulative product of ``1 + r``.
     entry_z, exit_z, stop_loss_z : float
         Horizontal guides on the innovation chart.
+    in_sample_end : str
+        Last in-sample calendar date. Wealth on the left panel uses only
+        bars on or before this date, and restarts at one dollar.
     out_of_sample_start : str
-        First out-of-sample calendar date. The shaded region starts here.
+        First out-of-sample calendar date. The shaded region on the hedge
+        and innovation charts starts here. Wealth on the right panel uses
+        only bars on or after this date, and restarts at one dollar.
     y_ticker, x_ticker : str
         Used in the titles.
     output_dir : Path
@@ -86,9 +92,102 @@ def export_figures(
         output_dir / "standardized_spread",
     )
     _save(
-        _pnl_figure(index, gross_returns, net_returns, out_of_sample_start, pair),
+        _pnl_figure(
+            index,
+            gross_returns,
+            net_returns,
+            in_sample_end,
+            out_of_sample_start,
+            pair,
+        ),
         output_dir / "cumulative_pnl",
     )
+
+
+def export_walk_forward_figures(
+    dates: pd.DatetimeIndex,
+    daily_net: np.ndarray,
+    walk_forward_net: np.ndarray,
+    grid: pd.DataFrame,
+    in_sample_end: str,
+    out_of_sample_start: str,
+    output_dir: Path,
+) -> None:
+    """Write the daily-Kalman versus walk-forward wealth and the horizon grid.
+
+    Parameters
+    ----------
+    dates : pd.DatetimeIndex
+        Bar dates shared by both books.
+    daily_net, walk_forward_net : np.ndarray
+        Net simple returns of the daily Kalman book and the stitched book.
+    grid : pd.DataFrame
+        One row per refresh horizon, with in-sample and out-of-sample Sharpes.
+    in_sample_end, out_of_sample_start : str
+        Bounds used to restart each wealth panel at one dollar.
+    output_dir : Path
+        ``02_output/figures``.
+    """
+    output_dir.mkdir(parents=True, exist_ok=True)
+    _apply_style()
+    index = pd.DatetimeIndex(dates)
+    _save(
+        _comparison_figure(index, daily_net, walk_forward_net, in_sample_end, out_of_sample_start),
+        output_dir / "walk_forward_pnl",
+    )
+    _save(_grid_figure(grid), output_dir / "refit_grid")
+
+
+def _comparison_figure(
+    dates: pd.DatetimeIndex,
+    daily_net: np.ndarray,
+    walk_forward_net: np.ndarray,
+    in_sample_end: str,
+    out_of_sample_start: str,
+) -> plt.Figure:
+    """Net wealth of the daily Kalman and of the walk-forward, each sample restarted."""
+    windows = (
+        ("In sample", dates <= pd.Timestamp(in_sample_end)),
+        ("Out of sample", dates >= pd.Timestamp(out_of_sample_start)),
+    )
+    fig, axes = plt.subplots(1, 2, figsize=(10.6, 4.4), sharey=True)
+    for ax, (title, mask) in zip(axes, windows):
+        ax.plot(dates[mask], _wealth(daily_net[mask]), color=NAVY, lw=1.3, label="Daily Kalman")
+        ax.plot(
+            dates[mask],
+            _wealth(walk_forward_net[mask]),
+            color=BRICK,
+            lw=1.3,
+            label="Walk-forward",
+        )
+        ax.axhline(1.0, color="#9AA0A6", lw=0.6)
+        ax.set_title(title)
+        ax.set_xlabel("Date")
+        _finish(ax)
+    axes[0].set_ylabel("Net wealth")
+    fig.suptitle("Daily Kalman and walk-forward", y=1.02)
+    return fig
+
+
+def _grid_figure(grid: pd.DataFrame) -> plt.Figure:
+    """In-sample and out-of-sample net Sharpe by refresh horizon."""
+    horizons = grid["refit_every_days"].to_numpy(dtype=float)
+    in_sample = grid["in_sample_sharpe"].to_numpy(dtype=float)
+    out_of_sample = grid["out_of_sample_sharpe"].to_numpy(dtype=float)
+    positions = np.arange(horizons.shape[0], dtype=float)
+    width = 0.38
+    fig, ax = plt.subplots(figsize=(10.0, 4.4))
+    ax.bar(positions - width / 2, in_sample, width=width, color=NAVY, label="In sample")
+    ax.bar(positions + width / 2, out_of_sample, width=width, color=BRICK, label="Out of sample")
+    ax.axhline(0.0, color="#9AA0A6", lw=0.6)
+    ax.set_xticks(positions)
+    ax.set_xticklabels([f"{int(item)}d" for item in horizons])
+    ax.set_xlabel("Bars between hedge refreshes")
+    ax.set_ylabel("Net Sharpe")
+    ax.set_title("Refresh grid")
+    ax.legend(frameon=False, ncol=2)
+    fig.tight_layout()
+    return fig
 
 
 def _beta_figure(
@@ -139,24 +238,46 @@ def _pnl_figure(
     dates: pd.DatetimeIndex,
     gross_returns: np.ndarray,
     net_returns: np.ndarray,
+    in_sample_end: str,
     out_of_sample_start: str,
     pair: str,
 ) -> plt.Figure:
-    """Growth of one dollar before and after costs."""
-    fig, ax = plt.subplots(figsize=(10.0, 4.6))
-    _shade(ax, dates, out_of_sample_start)
-    gross_wealth = np.cumprod(1.0 + gross_returns)
-    net_wealth = np.cumprod(1.0 + net_returns)
-    ax.plot(dates, gross_wealth, color="#7A7A7A", lw=1.2, label="Gross")
-    ax.plot(dates, net_wealth, color=NAVY, lw=1.3, label="Net of costs")
-    span = float(max(gross_wealth.max(), net_wealth.max()) - min(gross_wealth.min(), net_wealth.min()))
-    if span < 1e-8:
-        ax.set_ylim(0.95, 1.05)
-    ax.set_title(f"{pair} growth of $1")
-    ax.set_ylabel("Wealth")
-    ax.set_xlabel("Date")
-    _finish(ax)
+    """Growth of one dollar in each sample, gross and net of costs.
+
+    Each panel compounds only the simple returns of that window, so the
+    out-of-sample path starts again at one dollar instead of inheriting
+    the in-sample level.
+    """
+    windows = (
+        ("In sample", dates <= pd.Timestamp(in_sample_end)),
+        ("Out of sample", dates >= pd.Timestamp(out_of_sample_start)),
+    )
+    fig, axes = plt.subplots(1, 2, figsize=(10.6, 4.4), sharey=True)
+    for ax, (title, mask) in zip(axes, windows):
+        if not np.any(mask):
+            raise ValueError(f"{title} contains no bars.")
+        gross_wealth = _wealth(gross_returns[mask])
+        net_wealth = _wealth(net_returns[mask])
+        ax.plot(dates[mask], gross_wealth, color="#7A7A7A", lw=1.2, label="Gross")
+        ax.plot(dates[mask], net_wealth, color=NAVY, lw=1.3, label="Net of costs")
+        ax.axhline(1.0, color="#9AA0A6", lw=0.6)
+        span = float(
+            max(gross_wealth.max(), net_wealth.max())
+            - min(gross_wealth.min(), net_wealth.min())
+        )
+        if span < 1e-8:
+            ax.set_ylim(0.95, 1.05)
+        ax.set_title(title)
+        ax.set_xlabel("Date")
+        _finish(ax)
+    axes[0].set_ylabel("Wealth")
+    fig.suptitle(f"{pair} growth of $1", y=1.02)
     return fig
+
+
+def _wealth(simple_returns: np.ndarray) -> np.ndarray:
+    """Close-of-bar growth of one dollar from a window of simple returns."""
+    return np.cumprod(1.0 + np.asarray(simple_returns, dtype=np.float64))
 
 
 def _shade(ax: plt.Axes, dates: pd.DatetimeIndex, out_of_sample_start: str) -> None:
@@ -214,6 +335,7 @@ def main() -> None:
         entry_z=config.entry_z,
         exit_z=config.exit_z,
         stop_loss_z=config.stop_loss_z,
+        in_sample_end=config.in_sample_end,
         out_of_sample_start=config.out_of_sample_start,
         y_ticker=config.y_ticker,
         x_ticker=config.x_ticker,

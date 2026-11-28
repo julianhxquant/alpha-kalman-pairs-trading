@@ -42,6 +42,12 @@ class ProjectConfig:
     johansen_det_order: int
     johansen_k_ar_diff: int
     significance: float
+    refit_every_days: tuple[int, ...]
+    min_history: int
+    z_lookback: int
+    selection_block: int
+    selection_lookback: int
+    min_active_days: int
 
 
 @dataclass(frozen=True)
@@ -111,6 +117,7 @@ def load_config(path: Path | None = None) -> ProjectConfig:
     costs = _section(raw, "costs")
     evaluation = _section(raw, "evaluation")
     coint = _section(raw, "cointegration")
+    walk = _section(raw, "walk_forward")
 
     config = ProjectConfig(
         y_ticker=_as_ticker(pair, "y"),
@@ -137,6 +144,12 @@ def load_config(path: Path | None = None) -> ProjectConfig:
         johansen_det_order=_as_int(coint, "johansen_det_order"),
         johansen_k_ar_diff=_as_int(coint, "johansen_k_ar_diff"),
         significance=_as_float(coint, "significance"),
+        refit_every_days=_as_int_tuple(walk, "refit_every_days"),
+        min_history=_as_int(walk, "min_history"),
+        z_lookback=_as_int(walk, "z_lookback"),
+        selection_block=_as_int(walk, "selection_block"),
+        selection_lookback=_as_int(walk, "selection_lookback"),
+        min_active_days=_as_int(walk, "min_active_days"),
     )
     _validate(config)
     return config
@@ -317,6 +330,23 @@ def _as_float(block: dict, key: str) -> float:
     return value
 
 
+def _as_int_tuple(block: dict, key: str) -> tuple[int, ...]:
+    """Return a non-empty tuple of positive integers."""
+    raw = block.get(key)
+    if isinstance(raw, int | float) and not isinstance(raw, bool):
+        raw = [raw]
+    if not isinstance(raw, list | tuple) or len(raw) == 0:
+        raise ValueError(f"Config value '{key}' must be a non-empty list of integers.")
+    values: list[int] = []
+    for item in raw:
+        if isinstance(item, bool) or not isinstance(item, int | float):
+            raise ValueError(f"Config value '{key}' must contain integers.")
+        if int(item) != float(item):
+            raise ValueError(f"Config value '{key}' must contain integers.")
+        values.append(int(item))
+    return tuple(values)
+
+
 def _as_int(block: dict, key: str) -> int:
     """Return an integer, rejecting booleans that would silently cast."""
     value = block[key]
@@ -361,3 +391,14 @@ def _validate(config: ProjectConfig) -> None:
         raise ValueError("johansen_k_ar_diff must be non-negative.")
     if config.significance not in (0.01, 0.05, 0.10):
         raise ValueError("significance must be 0.01, 0.05, or 0.10.")
+    horizons = config.refit_every_days
+    if len(set(horizons)) != len(horizons) or any(item < 1 for item in horizons):
+        raise ValueError("refit_every_days must be unique positive integers.")
+    if config.z_lookback < 2:
+        raise ValueError("z_lookback must be at least 2.")
+    if config.min_history < config.z_lookback:
+        raise ValueError("min_history must be at least z_lookback.")
+    if config.selection_block < 1 or config.selection_lookback < 2:
+        raise ValueError("selection_block and selection_lookback are too small.")
+    if config.min_active_days < 1:
+        raise ValueError("min_active_days must be positive.")

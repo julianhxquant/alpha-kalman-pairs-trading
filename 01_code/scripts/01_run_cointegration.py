@@ -162,10 +162,55 @@ def export_parameter_table(config: ProjectConfig, output_dir: Path) -> None:
         ("johansen_det_order", str(config.johansen_det_order)),
         ("johansen_k_ar_diff", str(config.johansen_k_ar_diff)),
         ("significance", f"{config.significance:.2f}"),
+        ("refit_every_days", ",".join(str(item) for item in config.refit_every_days)),
+        ("min_history", str(config.min_history)),
+        ("z_lookback", str(config.z_lookback)),
+        ("selection_block", str(config.selection_block)),
+        ("selection_lookback", str(config.selection_lookback)),
+        ("min_active_days", str(config.min_active_days)),
     ]
     frame = pd.DataFrame(rows, columns=["parameter", "value"])
     tex_rows = [[_escape(name), _escape(value)] for name, value in rows]
     write_csv_and_tex(frame, _tabular(["Parameter", "Value"], tex_rows), output_dir, "parameters")
+
+
+def export_walk_forward_grid(frame: pd.DataFrame, output_dir: Path) -> None:
+    """Write the refresh-horizon grid, including which horizon won in sample.
+
+    Parameters
+    ----------
+    frame : pd.DataFrame
+        One row per horizon. Numeric performance is the net book.
+    output_dir : Path
+        Destination directory.
+    """
+    formats = {
+        "refit_every_days": "%.0f",
+        "in_sample_ann_return": "%.4f",
+        "in_sample_sharpe": "%.3f",
+        "in_sample_terminal_wealth": "%.4f",
+        "in_sample_active": "%.0f",
+        "out_of_sample_ann_return": "%.4f",
+        "out_of_sample_sharpe": "%.3f",
+        "out_of_sample_terminal_wealth": "%.4f",
+        "out_of_sample_active": "%.0f",
+        "chosen_in_sample": "s",
+        "walk_forward_days": "%.0f",
+    }
+    headers = [
+        r"Every",
+        r"IS ann.",
+        r"IS Sharpe",
+        r"IS wealth",
+        r"IS active",
+        r"OOS ann.",
+        r"OOS Sharpe",
+        r"OOS wealth",
+        r"OOS active",
+        r"IS best",
+        r"WF days",
+    ]
+    write_csv_and_tex(frame, _tex_named(frame, formats, headers), output_dir, "walk_forward_grid")
 
 
 def export_performance_table(frame: pd.DataFrame, output_dir: Path) -> None:

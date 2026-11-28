@@ -1,12 +1,12 @@
 parameter,value
-y,EWA
-x,EWC
+y,XOM
+x,BZ=F
 in_sample_start,2018-01-01
 in_sample_end,2022-12-31
 out_of_sample_start,2023-01-01
 out_of_sample_end,2026-10-31
-delta,0.0001
-obs_noise_var,0.001
+delta,3e-06
+obs_noise_var,0.000484
 initial_state_covariance,1
 initial_alpha,0
 initial_beta,0
@@ -23,3 +23,9 @@ adf_autolag,AIC
 johansen_det_order,0
 johansen_k_ar_diff,1
 significance,0.05
+refit_every_days,"1,5,10,21,42,63,126,252"
+min_history,252
+z_lookback,63
+selection_block,63
+selection_lookback,252
+min_active_days,5

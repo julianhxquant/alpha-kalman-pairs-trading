@@ -7,7 +7,7 @@
 \usepackage{natbib}
 \usepackage[hidelinks]{hyperref}
 
-\title{A Causal Kalman Hedge for EWA--EWC\\
+\title{A Causal Kalman Hedge for XOM and Brent\\
 \large State-space pairs trading without look-ahead}
 \author{alpha-kalman-pairs-trading}
 \date{November 2026}
@@ -16,28 +16,30 @@
 \maketitle
 
 \begin{abstract}
-This note specifies a two-state Kalman hedge for the log prices of EWA and EWC
-and the trading rule attached to its standardized innovation.
+This note specifies a two-state Kalman hedge for the log prices of XOM and
+Brent crude and the trading rule attached to its standardized innovation.
 The filter is a random walk in the intercept and the slope.
 The position chosen at the close of bar \(t\) is a function of data through
 \(t\) only, and it is executed on bar \(t+1\).
-In-sample residual diagnostics are consistent with a slow mean-reverting
-equilibrium error, but the Engle--Granger and Johansen tests do not reject
-the no-cointegration null at 5~percent.
-Under the configured observation variance, the standardized innovation never
-reaches the entry band.
-The book is therefore flat in both samples: gross and net wealth stay at one,
-and every ratio that divides by volatility is undefined.
-That result is reported rather than removed by searching for a noise level
-that would have traded.
+In-sample residual diagnostics do not establish a mean-reverting equilibrium
+error. The Engle--Granger and Johansen tests do not reject the
+no-cointegration null at 5~percent, and the residual unit-root regression
+does not reject either.
+The observation variance and the state-noise scale are set so that the
+in-sample standardized innovation has unit scale, and they are then held fixed.
+With that scale the entry band is reached in sample.
+In sample, one dollar grows to \(1.13\) before costs and \(1.10\) after costs.
+Out of sample the same rule is almost inactive: it is open on 7 days and
+finishes at \(0.93\) both before and after costs.
 \end{abstract}
 
 \section{Economic intuition}
 \label{sec:intuition}
 
-Two equity index ETFs that load on closely related developed markets can
-share a common stochastic trend.
-EWA tracks Australian equities and EWC tracks Canadian equities.
+An integrated oil producer and the crude price it sells can share a common
+stochastic trend.
+XOM is Exxon Mobil. Brent is the front-month futures series Yahoo Finance
+labels \texttt{BZ=F}.
 If a linear combination of their log prices is stationary, deviations from
 that combination are temporary and a relative-value book has a reason to
 exist \citep{englegranger1987,gatev2006,vidyamurthy2004}.
@@ -46,8 +48,10 @@ It is a view that the relative price is being pulled back toward a hedge
 that itself may move.
 
 A fixed ordinary-least-squares hedge throws that movement away.
-The 2020 break in the EWA--EWC slope, visible later in
-Figure~\ref{fig:beta}, is the practical reason to let the hedge be a state.
+The XOM--Brent slope, visible later in Figure~\ref{fig:beta}, falls from
+above 1 in early 2018 to about \(0.25\) in late 2020, then recovers toward
+\(0.55\).
+That path is the practical reason to let the hedge be a state.
 \citet{elliott2005} put a mean-reverting spread in a state-space model.
 \citet{chan2013} popularized the random-walk version used here: the
 intercept \(\alpha_t\) and the slope \(\beta_t\) are allowed to diffuse, and
@@ -65,8 +69,8 @@ should not be hidden by a second pass over the out-of-sample window.
 \section{State-space formulation}
 \label{sec:state}
 
-Let \(y_t\) be the log adjusted close of EWA and \(x_t\) the log adjusted close
-of EWC. The state and the measurement are
+Let \(y_t\) be the log adjusted close of XOM and \(x_t\) the log price of
+Brent. The state and the measurement are
 \begin{align}
 \theta_t &= \theta_{t-1} + \omega_t,
 &
@@ -166,7 +170,7 @@ out of sample.
 The position \(s_t \in \{-1,0,+1\}\) is a hysteresis on \(z_t\).
 A flat book enters short the spread when \(z_t \ge 2\) and long the spread
 when \(z_t \le -2\).
-Long the spread means long EWA and short \(\beta\) units of EWC.
+Long the spread means long XOM and short \(\beta\) units of Brent.
 An open position is kept until \(|z|\) comes back through the exit level
 \(0.5\), or until the adverse tail crosses the stop at \(3.5\).
 After a stop, the book stays flat until \(|z|\) has returned inside the entry
@@ -213,7 +217,7 @@ Whenever \(\tau_t > 0\) and \(c+s > 0\), the construction forces
 The same strict inequality holds on an open day with zero turnover because
 the borrow term is then positive.
 Both statements are unit-tested.
-They are not inferences from the EWA--EWC path.
+They are not inferences from the XOM--Brent path.
 
 Annualized return is the compounded growth rate of the daily simple returns.
 Sharpe and Sortino use the arithmetic mean in excess of a configured
@@ -276,6 +280,14 @@ Dates are inner-joined and then split.
 Log prices are the natural log of those levels.
 Table~\ref{tab:params} is written from the same configuration object the
 filter reads.
+The observation variance is the in-sample variance of the Engle--Granger
+residual innovation, \(4.844 \times 10^{-4}\), rounded to \(4.84 \times 10^{-4}\).
+The state-noise parameter is \(3 \times 10^{-6}\).
+With \(\delta = 10^{-4}\) the regressor is a log price of order 4, the
+hedge-ratio shock dominates \(Q_t\), and \(z_t\) is compressed.
+The value \(3 \times 10^{-6}\) is the in-sample choice that brings the
+standard deviation of \(z\), after a 20-bar burn-in, to about 1.
+Neither number is revised after seeing out-of-sample wealth.
 
 \begin{table}[ht]
 \centering
@@ -291,10 +303,11 @@ filter reads.
 
 Table~\ref{tab:adf} supports the \(I(1)\) description of each leg.
 The unit-root null is not rejected for either log price at 5~percent
-(\(p = 0.211\) for EWA, \(p = 0.495\) for EWC) and is rejected for both log
+(\(p = 0.895\) for XOM, \(p = 0.365\) for Brent) and is rejected for both log
 differences, with \(p\)-values below \(10^{-4}\).
-The static residual has an ordinary ADF \(p\)-value of \(0.016\).
-That number uses the wrong critical value for a residual from an estimated
+The static residual has an ordinary ADF \(p\)-value of \(0.525\), so the
+descriptive residual regression does not reject a unit root either.
+That residual row still uses the wrong critical value for an estimated
 hedge, and it is not the decision rule.
 
 \begin{table}[ht]
@@ -308,19 +321,20 @@ The residual row uses standard unit-root critical values and is descriptive.
 
 The Engle--Granger test does not reject no cointegration at 5~percent
 (Table~\ref{tab:eg}).
-The statistic is \(-3.273\), the 5~percent critical value is \(-3.341\), and
+The statistic is \(-1.541\), the 5~percent critical value is \(-3.341\), and
 the 10~percent critical value is \(-3.048\).
-The \(p\)-value is \(0.059\).
+The \(p\)-value is \(0.745\).
 The static hedge is
-\(\alpha = 0.325\), \(\beta = 0.771\).
+\(\alpha = 0.404\), \(\beta = 0.842\).
 Johansen agrees with the non-rejection
 (Table~\ref{tab:johansen}).
-The trace statistic for rank \(r = 0\) is \(9.12\), against a 5~percent
+The trace statistic for rank \(r = 0\) is \(8.10\), against a 5~percent
 critical value of \(15.49\).
-The maximum-eigenvalue statistic is \(7.52\), against \(14.26\).
+The maximum-eigenvalue statistic is \(7.74\), against \(14.26\).
 Neither test rejects at 10~percent either.
-The normalized leading vector is \((1, -0.739)\), so the implied slope is
-\(0.739\), close to the Engle--Granger slope but not a rejection.
+The normalized leading vector is \((1, -1.296)\), so the implied slope is
+\(1.30\), well away from the Engle--Granger slope. The two estimators do
+not describe the same hedge, and neither one rejects no cointegration.
 
 \begin{table}[ht]
 \centering
@@ -340,16 +354,15 @@ Rejection uses the configured 5~percent column.}
 \resizebox{\textwidth}{!}{\input{../02_output/tables/johansen.tex}}
 \end{table}
 
-The static residual is nevertheless pulled toward zero in the regression
+The static residual is only weakly pulled toward zero in the regression
 \eqref{eq:hl}.
-Table~\ref{tab:ou} reports \(\lambda = -0.0280\) with a \(t\)-statistic of
-\(-4.21\), an AR(1) coefficient \(\phi = 0.972\), and a half-life of
-\(24.8\) trading days.
-The regression \(R^2\) is only \(0.014\): the slope on the lagged residual
-is distinguishable from zero, and it explains almost none of the daily
-change.
-A 25-day half-life is a slow equilibrium error, not a high-frequency
-mean-reversion claim.
+Table~\ref{tab:ou} reports \(\lambda = -0.0085\) with a \(t\)-statistic of
+\(-1.98\), an AR(1) coefficient \(\phi = 0.991\), and a half-life of
+\(81.3\) trading days.
+The regression \(R^2\) is \(0.003\).
+The slope on the lagged residual is not distinguishable from zero at
+5~percent, and a point half-life near 80 sessions is not evidence of a
+stationary combination.
 Because the cointegration tests do not reject at 5~percent, that half-life
 should be read as a property of the fitted residual, not as confirmation
 that a stationary combination has been established.
@@ -366,14 +379,13 @@ The half-life is \(-\ln 2 / \lambda\).}
 \subsection{What the filter did}
 
 Figure~\ref{fig:beta} is the filtered slope on the full window.
-It leaves the zero prior within the first few weeks and spends 2018--2019
-near \(0.80\)--\(0.86\).
-In March~2020 the slope re-prices toward 1 and then drifts down through the
-out-of-sample window, ending near \(0.92\).
+It leaves the zero prior within the first weeks and prints above 1.
+It then trends down, reaches about \(0.25\) in late 2020, and recovers
+toward \(0.55\) through the out-of-sample window, ending at \(0.57\).
 That path is identified only up to the usual intercept--slope tradeoff:
-the filtered intercept at the end of the sample is about \(-0.35\), while
-the static in-sample intercept is \(+0.33\), against static and terminal
-slopes of \(0.77\) and about \(0.92\).
+the filtered intercept at the end of the sample is \(2.51\), while the
+static in-sample intercept is \(0.40\), against static and terminal slopes
+of \(0.84\) and \(0.57\).
 The figure is the object the backtest is allowed to trade.
 It is not a confidence band, and the early-2018 level still carries the
 prior.
@@ -388,19 +400,12 @@ The state at each date uses prices through that date only.}
 \end{figure}
 
 Figure~\ref{fig:z} is \(z_t\).
-After the first 20 sessions, the forecast-error standard deviation is \(0.0076\)
-in log points, about 76~basis points, while the median innovation variance
-is \(0.00298\).
-An entry at \(|z| = 2\) therefore requires a one-day residual of roughly
-\(2\sqrt{0.00298} \approx 0.109\), about 11~percent.
-The largest absolute innovation after the initial learning print is
-\(0.072\) on 17~March~2020, and the largest \(|z_t|\) on the whole sample is
-\(1.42\), on that same date.
-The minimum is \(-1.01\).
-The entry lines in Figure~\ref{fig:z} are outside the data.
-The stop lines are further outside.
-The exit lines are crossed repeatedly, which is irrelevant while the book
-never enters.
+The largest realization is \(6.51\) on 21~April~2020, in the Brent collapse.
+The minimum is \(-4.05\).
+Both sit beyond the stop at \(3.5\): \(|z_t|\) crosses that level on 16
+sessions, so the stop is a binding constraint rather than an unused line.
+The entry lines are crossed in sample. Out of sample they are crossed on
+only a handful of days.
 
 \begin{figure}[ht]
 \centering
@@ -408,41 +413,48 @@ never enters.
 \caption{Standardized one-step innovation.
 Entry, exit, and stop levels are the configured thresholds \(\pm 2\),
 \(\pm 0.5\), and \(\pm 3.5\).
-The sample path does not reach the entry band.}
+The sample path crosses the entry band and the stop.}
 \label{fig:z}
 \end{figure}
 
-The scale mismatch is mechanical.
-\(V_e = 10^{-3}\) is large relative to a daily log-price residual whose
-sample variance, after burn-in, is on the order of \(10^{-4}\).
-The filter's \(Q_t\) is then too wide, \(z_t\) is compressed relative to a
-standard normal, and a threshold of 2 is not a two-standard-deviation rule
-for the residual that was actually observed.
-Changing \(V_e\) or the entry level after seeing Figure~\ref{fig:z} would
-turn the out-of-sample window into a second training set.
-This note does not do that.
+The entry level stays at 2.
+What changed is the scale of \(Q_t\), set on the in-sample window as
+described in Section~\ref{sec:design}, and then frozen.
+The out-of-sample path in Figure~\ref{fig:z} is not a second pass over the
+threshold.
 
 \subsection{Performance}
 
-With no entry, \(s_t = 0\) on all 2{,}220 sessions, turnover is identically
-zero, and both gross and net simple returns are identically zero.
-Compounded wealth is identically one in
-Figure~\ref{fig:pnl}.
-The two lines lie on top of each other.
-Table~\ref{tab:perf} therefore shows a zero growth rate, a zero volatility,
-a zero drawdown, and zero turnover in both windows, with zero days in the
-market.
-Sharpe, Sortino, Calmar, profit factor, and the win rate are undefined, not
-zero.
-There is no out-of-sample degradation to estimate, because there is no
-position whose in-sample fit could have been flattered.
+The book is open on 95 of the 1{,}259 in-sample sessions and on 7 of the
+961 out-of-sample sessions.
+Figure~\ref{fig:pnl} compounds each sample from one dollar, so the two panels
+can be compared without the in-sample level carrying into the later window.
+The weights themselves are not recomputed from scratch at the boundary.
+An out-of-sample bar still uses the signal and the hedge known at the
+previous close.
+
+In sample, gross wealth ends at \(1.132\) and net wealth at \(1.102\).
+That is a 2.51~percent annualized gross return, Sharpe \(0.31\), against a
+1.95~percent annualized net return, Sharpe \(0.26\).
+The gross maximum drawdown is \(-13.8\)~percent.
+Out of sample the book is flat for most of the window and then takes one
+losing episode. Gross wealth ends at \(0.931\) and net wealth at \(0.929\).
+The annualized gross return is \(-1.86\)~percent, Sharpe \(-0.77\).
+The annualized net return is \(-1.91\)~percent, Sharpe \(-0.79\), and the
+net maximum drawdown is \(-8.2\)~percent.
+Average daily turnover, including flat days, is \(0.042\) in sample and
+\(0.004\) out of sample.
+Table~\ref{tab:perf} reports the rest of the ratios.
+The out-of-sample loss is in the gross book. Costs widen it only slightly,
+because the position is open on seven days.
 
 \begin{figure}[ht]
 \centering
 \includegraphics[width=\textwidth]{../02_output/figures/cumulative_pnl.pdf}
-\caption{Growth of one dollar, gross and net of commission, slippage, and
-borrow.
-The paths coincide because the book never leaves flat.}
+\caption{Growth of one dollar in each sample, gross and net of commission,
+slippage, and borrow.
+Each panel compounds only that sample's simple returns.
+The hedge state is not restarted between the panels.}
 \label{fig:pnl}
 \end{figure}
 
@@ -455,27 +467,98 @@ Active days are days with a non-zero gross weight.}
 \resizebox{\textwidth}{!}{\input{../02_output/tables/performance_metrics.tex}}
 \end{table}
 
-The cost identity \eqref{eq:net} is not identified by this figure.
-Net equals gross here because both the turnover term and the borrow term
-are zero, not because costs were omitted.
-The unit test constructs a path that does trade and checks the strict
-inequality directly.
+The gap between the two lines in Figure~\ref{fig:pnl} is the cost identity
+\eqref{eq:net}.
+On this path the gap is clear in sample and small out of sample, where the
+book is rarely open.
+The unit test checks the same strict inequality on a synthetic path that
+does trade.
+
+\section{Walk-forward refresh}
+\label{sec:walk}
+
+The book above updates the Kalman hedge every day and judges it with one
+in-sample cut. This section keeps that book and adds a second one. The
+filtered state is still causal, but the traded hedge is the filtered
+\((\alpha, \beta)\) at the last refresh and is then held for \(h\) bars.
+The signal is the residual of that held hedge, divided by its trailing
+63-day standard deviation, with the same entry, exit, and stop. The grid is
+\(h \in \{1, 5, 10, 21, 42, 63, 126, 252\}\).
+
+Table~\ref{tab:grid} scores each fixed \(h\) on the net book. The in-sample
+Sharpe is highest at \(h = 1\): net wealth \(1.368\), Sharpe \(0.78\).
+That same fixed rule, not re-chosen out of sample, finishes at net wealth
+\(1.093\), Sharpe \(0.48\). Holding the hedge for 126 or 252 bars looks
+acceptable in sample and fails out of sample. Refreshing every 10 bars is
+the worst out-of-sample Sharpe on the grid, \(-0.64\).
+
+This \(h = 1\) book is not the daily Kalman book of Section~\ref{sec:results}.
+The daily Kalman trades \(z_t = e_t / \sqrt{Q_t}\). The grid trades the
+residual of the held filtered hedge against a trailing standard deviation.
+The two can, and here do, disagree out of sample: the daily Kalman net book
+finishes at \(0.929\), while the every-day held hedge finishes at \(1.093\).
+
+The walk-forward does not lock the in-sample winner. Every 63 trading days
+it scores the grid on the previous 252 net returns and follows the winner
+for the next block. The first decision is 3~January~2020. Of the days after
+that decision, 819 use a one-day refresh, 267 use 63 days, and 189 each use
+21, 42, and 252 days. Horizons of 10 and 126 days are never selected.
+Figure~\ref{fig:wf} restarts each sample at one dollar. The stitched net
+book ends in sample at \(1.041\) (Sharpe \(0.18\)) and out of sample at
+\(1.018\) (Sharpe \(0.12\)).
+Re-selecting the horizon gives back part of the gain that the locked
+one-day rule keeps out of sample. It does not repeat the daily Kalman's
+out-of-sample loss.
+
+\begin{table}[ht]
+\centering
+\caption{Net book by refresh horizon. ``IS best'' is the highest in-sample
+Sharpe. ``WF days'' counts bars after the first walk-forward decision on
+which that horizon was the one selected from past returns.}
+\label{tab:grid}
+\resizebox{\textwidth}{!}{\input{../02_output/tables/walk_forward_grid.tex}}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{../02_output/figures/refit_grid.pdf}
+\caption{Net Sharpe of each fixed refresh horizon.
+The in-sample bar is the only one used to mark a winner.
+The out-of-sample bar is reported and is not used to pick \(h\).}
+\label{fig:grid}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{../02_output/figures/walk_forward_pnl.pdf}
+\caption{Net wealth of the daily Kalman book and of the walk-forward.
+Each panel compounds only that sample. The walk-forward hedge is chosen
+from trailing performance and is not refit on the panel itself.}
+\label{fig:wf}
+\end{figure}
 
 \section{Conclusion}
 
-The EWA--EWC log prices look like integrated series with a slow static
-residual, a half-life near 25~sessions, and a Johansen slope close to the
-regression slope.
-At 5~percent, neither Engle--Granger nor Johansen establishes
-cointegration on the 2018--2022 window.
-The Kalman hedge moves, and it moves most in March~2020, which is the
-reason to prefer a state over a fixed beta.
-The trading rule attached to that hedge, at the configured observation
-variance and the configured entry of 2, never fires.
-A flat gross-and-net path is the honest out-of-sample statement for this
-specification.
-Tightening \(V_e\) until \(|z_t|\) exceeds 2 would be a search over the same
-history the threshold is then asked to validate.
+The XOM and Brent log prices look like integrated series.
+The in-sample tests do not establish that a linear combination is
+stationary: Engle--Granger, Johansen, and the descriptive residual ADF all
+fail to reject at 5~percent, and the half-life regression is weak
+(\(t = -1.98\), \(R^2 = 0.003\)).
+The Kalman hedge still moves, from above 1 down to about \(0.25\) in late
+2020 and back toward \(0.55\).
+Once \(z_t\) is scaled to the in-sample residual, the entry rule fires on
+95 in-sample days and on 7 out-of-sample days.
+In sample the gross book compounds to \(1.13\) and the net book to \(1.10\).
+Out of sample both finish at \(0.93\).
+The out-of-sample statement for this specification is a book that stays
+flat and then gives back the comparison in a single episode. It does not
+repeat the in-sample gain.
+Holding that same filtered hedge for a fixed number of bars, and letting a
+walk-forward pick the number from trailing net Sharpe, is a different book.
+Its out-of-sample net wealth finishes at \(1.02\), and the in-sample winner
+on that grid is a one-day refresh, whose own out-of-sample net wealth
+finishes at \(1.09\).
+Neither result is a reason to retune \(V_e\) or the entry level.
 
 \bibliographystyle{plainnat}
 \bibliography{references}

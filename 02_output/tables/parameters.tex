@@ -2,14 +2,14 @@
 \toprule
 Parameter & Value \\
 \midrule
-y & EWA \\
-x & EWC \\
+y & XOM \\
+x & BZ=F \\
 in\_sample\_start & 2018-01-01 \\
 in\_sample\_end & 2022-12-31 \\
 out\_of\_sample\_start & 2023-01-01 \\
 out\_of\_sample\_end & 2026-10-31 \\
-delta & 0.0001 \\
-obs\_noise\_var & 0.001 \\
+delta & 3e-06 \\
+obs\_noise\_var & 0.000484 \\
 initial\_state\_covariance & 1 \\
 initial\_alpha & 0 \\
 initial\_beta & 0 \\
@@ -26,5 +26,11 @@ adf\_autolag & AIC \\
 johansen\_det\_order & 0 \\
 johansen\_k\_ar\_diff & 1 \\
 significance & 0.05 \\
+refit\_every\_days & 1,5,10,21,42,63,126,252 \\
+min\_history & 252 \\
+z\_lookback & 63 \\
+selection\_block & 63 \\
+selection\_lookback & 252 \\
+min\_active\_days & 5 \\
 \bottomrule
 \end{tabular}
